@@ -60,7 +60,9 @@ function edit(n){const t=el('input',{placeholder:'Название',value:n?.t||
   await write([...added.map(a=>a.rec),['notes',await sealNote(note)]],(n?.f||[]).filter(f=>!kept.includes(f)).map(f=>['files',f.id]));await load();home()},'main'),btn('Отмена',home))}
 /* файлы */
 function save(name,data,type){const a=el('a',{href:URL.createObjectURL(new Blob([data],{type:type||'application/octet-stream'})),download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
-function pick(accept,fn){const i=el('input',{type:'file',accept,onchange:()=>run(()=>fn(i.files[0]))});i.click()}
+function pick(accept,fn){document.querySelector('input.pick')?.remove();
+ const i=el('input',{type:'file',className:'pick',hidden:true,onchange:()=>{const f=i.files[0];i.remove();if(f)run(()=>fn(f))}});
+ if(accept!=='.vlt')i.accept=accept;document.body.append(i);i.click()}
 const stamp=()=>{const d=new Date(),p=v=>String(v).padStart(2,'0');return`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`};
 const b64=u=>{let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(s)},un64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function backup(){const m=await get('meta','key'),blocks=[],toc={v:1,meta:{salt:b64(m.salt),iv:b64(m.iv),data:b64(new Uint8Array(m.data))}};
