@@ -8,7 +8,7 @@ const show=(...n)=>$('app').replaceChildren(...n.filter(Boolean));
 async function run(f){try{await f()}catch(e){alert(e.message||'Ошибка')}}
 /* база */
 const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
-function open(){const r=indexedDB.open('vault',1);r.onupgradeneeded=()=>['meta','notes','files'].forEach(s=>r.result.createObjectStore(s,{keyPath:'id'}));return req(r)}
+function openDB(){const r=indexedDB.open('vault',1);r.onupgradeneeded=()=>['meta','notes','files'].forEach(s=>r.result.createObjectStore(s,{keyPath:'id'}));return req(r)}
 const all=s=>req(db.transaction(s).objectStore(s).getAll()),get=(s,id)=>req(db.transaction(s).objectStore(s).get(id));
 function write(puts,dels=[],clear=false){if(clear||puts.some(x=>x[0]==='notes'))localStorage.dirty=Date.now();return new Promise((ok,no)=>{const t=db.transaction(['meta','notes','files'],'readwrite');t.oncomplete=ok;t.onabort=t.onerror=()=>no(t.error);
  if(clear)['meta','notes','files'].forEach(s=>t.objectStore(s).clear());
@@ -154,6 +154,6 @@ const LIMIT=600000;
 function touch(){if(!key)return;if(last&&Date.now()-last>LIMIT){last=0;return run(lockScreen)}last=Date.now();clearTimeout(timer);timer=setTimeout(()=>{last=0;run(lockScreen)},LIMIT)}
 ['pointerdown','keydown','input','scroll'].forEach(e=>addEventListener(e,touch,true));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&key&&Date.now()-last>LIMIT){last=0;run(lockScreen)}});
-run(async()=>{db=await open();await lockScreen()});
+run(async()=>{db=await openDB();await lockScreen()});
 if(!window.SINGLE)document.head.append(el('script',{src:'https://accounts.google.com/gsi/client',async:true}));
 if(!window.SINGLE&&'serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
