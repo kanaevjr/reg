@@ -43,7 +43,7 @@ function list(){const found=notes.filter(n=>!n.del&&matches(n));
   el('small',{textContent:'Создана '+date(n.c)+(n.m!==n.c?', изменена '+date(n.m):'')}),linked(n.x),
   el('small',{textContent:n.g.map(g=>'#'+g).join(' ')}),
   el('div',{},...n.f.map(f=>btn('Скачать '+f.name,async()=>save(f.name,await unseal(key,await get('files',f.id)),f.type)))),
-  btn('Копировать',()=>navigator.clipboard.writeText(n.x)),btn('Изменить',()=>edit(n)),btn('Удалить',()=>remove(n)))));
+  ...['Логин','Пароль'].map(k=>line(n.x,k)?btn('Копировать '+k.toLowerCase(),()=>navigator.clipboard.writeText(line(n.x,k))):null),btn('Копировать',()=>navigator.clipboard.writeText(n.x)),btn('Изменить',()=>edit(n)),btn('Удалить',()=>remove(n)))));
  if(!found.length)$('list').textContent=query?'Ничего не найдено.':'Заметок пока нет. Нажмите «Новая заметка».'}
 function home(){const s=el('input',{type:'search',placeholder:'Поиск или #тег',value:query,oninput:()=>{query=s.value;list()}});
  show(s,btn('Новая заметка',()=>edit(),'main'),btn('Сохранить на устройство',backup),btn('Настройки',settings),window.SINGLE?null:btn('Синхронизация с Google',sync),btn('Закрыть сейф',closeVault),el('div',{id:'list'}));list()}
@@ -126,8 +126,8 @@ function closeVault(){if(window.SINGLE||!localStorage.cid||!localStorage.dirty)r
 function settings(){const o=field('Текущий пароль'),a=field('Новый пароль'),b=field('Повторите новый'),rep=el('input',{type:'checkbox'}),tags=el('input',{type:'checkbox'});
  const cid=el('input',{placeholder:'Client ID',value:localStorage.cid||'',oninput:()=>{localStorage.cid=cid.value.trim();auth=null}});
  show(btn('Назад',home),window.SINGLE?null:el('div',{},el('h3',{textContent:'Google Drive'}),cid),el('h3',{textContent:'Смена пароля'}),o,a,b,reveal(o,a,b),el('br'),btn('Сменить пароль',()=>change(o,a,b)),
-  el('h3',{textContent:'Импорт .txt или .json'}),el('label',{},rep,' Заменить всё (иначе добавить)'),el('br'),el('label',{},tags,' Добавлять #слова в теги'),el('br'),
-  btn('Выбрать файл',()=>pick('.txt,.json',f=>importFile(f,rep.checked,tags.checked))),
+  el('h3',{textContent:'Импорт .txt, .json или .csv (пароли)'}),el('label',{},rep,' Заменить всё (иначе добавить)'),el('br'),el('label',{},tags,' Добавлять #слова в теги'),el('br'),
+  btn('Выбрать файл',()=>pick('.txt,.json,.csv',f=>importFile(f,rep.checked,tags.checked))),
   el('h3',{textContent:'Копии'}),btn('Восстановить из бэкапа',()=>pick('.vlt',restore)),btn('Экспорт в незашифрованный HTML',exportHtml))}
 async function change(o,a,b){check(a,b);await openMeta(o.value,await get('meta','key'));
  const nr=rnd(32),nk=await aes(nr),puts=[['meta',await makeMeta(a.value,nr)]];
@@ -135,6 +135,7 @@ async function change(o,a,b){check(a,b);await openMeta(o.value,await get('meta',
  const prev=await get('meta','prev');puts.push(['meta',{id:'prev',...await seal(nk,prev?await unseal(key,prev):raw)}]);
  await write(puts);raw=nr;key=nk;alert('Пароль изменён');home()}
 async function importFile(file,replace,hash){const buf=await file.arrayBuffer();let items;
+ if(/\.csv$/i.test(file.name))return importCsv(dec.decode(buf));
  if(/\.json$/i.test(file.name))items=JSON.parse(dec.decode(buf)).notes;
  else{let s;try{s=new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch{s=new TextDecoder('windows-1251').decode(buf)}
   items=s.replace(/\r/g,'').split(/\n\s*\n/).filter(v=>v.trim()).map(v=>{const[title,...r]=v.trim().split('\n');return{title,text:r.join('\n')}})}
@@ -149,6 +150,32 @@ async function exportHtml(){if(!confirm('Файл НЕ будет зашифро
  const root=el('body');for(const n of notes.filter(n=>!n.del)){const a=el('article',{},el('h2',{textContent:n.t}),el('small',{textContent:date(n.c)}),linked(n.x),el('p',{textContent:n.g.map(g=>'#'+g).join(' ')}));
   for(const f of n.f)a.append(el('p',{},el('a',{textContent:f.name,download:f.name,href:`data:application/octet-stream;base64,${b64(new Uint8Array(await unseal(key,await get('files',f.id))))}`})));root.append(a)}
  save(`reg-export-${stamp()}.html`,'<!doctype html><meta charset="utf-8"><style>pre{white-space:pre-wrap}</style>'+root.outerHTML,'text/html')}
+/* импорт CSV из Google и Apple */
+function parseCsv(s){const rows=[[]];let v='',q=false;s=s.replace(/^\uFEFF/,'');
+ for(let i=0;i<s.length;i++){const c=s[i];
+  if(q){if(c!=='"')v+=c;else if(s[i+1]==='"'){v+='"';i++}else q=false}
+  else if(c==='"')q=true;else if(c===','){rows.at(-1).push(v);v=''}
+  else if(c==='\n'){rows.at(-1).push(v);v='';rows.push([])}else if(c!=='\r')v+=c}
+ rows.at(-1).push(v);return rows.filter(r=>r.some(x=>x))}
+const site=u=>{try{return new URL(u.includes('://')?u:'https://'+u).hostname.toLowerCase().replace(/^www\./,'')}catch{return u.toLowerCase()}};
+const line=(x,name)=>x.match(new RegExp('^'+name+': (.*)$','m'))?.[1];
+async function importCsv(text){const[head,...rows]=parseCsv(text),h=(head||[]).map(x=>x.trim().toLowerCase());
+ if(!h.includes('password'))throw Error('В файле нет столбца Password');
+ const col=(r,...names)=>{for(const n of names){const i=h.indexOf(n);if(i>=0)return r[i]||''}return''};
+ const groups=new Map(),changed=new Set();let added=0,dup=0;
+ const put=n=>{const k=JSON.stringify([site(line(n.x,'Сайт')||n.t),(line(n.x,'Логин')||'').toLowerCase()]);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(n)};
+ notes.filter(n=>!n.del&&line(n.x,'Пароль')!==undefined).forEach(put);
+ for(const r of rows){const url=col(r,'url'),user=col(r,'username'),pass=col(r,'password'),name=col(r,'name','title')||site(url),
+   extra=[col(r,'note','notes'),col(r,'otpauth')&&'Код 2FA: '+col(r,'otpauth')].filter(Boolean),now=Date.now();
+  const n={id:uid(),t:name,x:`Сайт: ${url}\nЛогин: ${user}\nПароль: ${pass}`,g:['пароль'],c:now,m:now,f:[]};
+  const same=groups.get(JSON.stringify([site(url||name),user.toLowerCase()]))?.find(o=>line(o.x,'Пароль')===pass);
+  if(same){dup++;for(const e of extra)if(!same.x.includes(e)){same.x+='\n'+e;same.m=now;changed.add(same)}continue}
+  if(extra.length)n.x+='\n'+extra.join('\n');put(n);changed.add(n);added++}
+ let conflicts=0;
+ for(const g of groups.values())if(new Set(g.map(n=>line(n.x,'Пароль'))).size>1){conflicts++;for(const n of g)if(!n.g.includes('конфликт')){n.g=[...n.g,'конфликт'];n.m=Date.now();changed.add(n)}}
+ if(!confirm(`Новых записей: ${added}. Дубликатов пропущено: ${dup}. Конфликтов паролей: ${conflicts}. Импортировать?`))return load();
+ const puts=[];for(const n of changed)puts.push(['notes',await sealNote(n)]);
+ await write(puts);await load();home()}
 /* автоблокировка */
 const LIMIT=600000;
 function touch(){if(!key)return;if(last&&Date.now()-last>LIMIT){last=0;return run(lockScreen)}last=Date.now();clearTimeout(timer);timer=setTimeout(()=>{last=0;run(lockScreen)},LIMIT)}
