@@ -1,7 +1,7 @@
 'use strict';
 const lang=localStorage.lang==='en'?'en':'ru',EN={"Ошибка": "Error", "Неверный пароль": "Wrong password", "Пароль": "Password", "Повторите пароль": "Repeat password", " Показать пароль": " Show password", "Пароль не короче 8 символов": "Password must be at least 8 characters", "Пароли не совпадают": "Passwords do not match", "Сейф закрыт.": "The vault is locked.", "Новый сейф. Забытый пароль восстановить нельзя.": "New vault. A forgotten password cannot be recovered.", "Открыть": "Unlock", "Создать сейф": "Create vault", "Восстановить из бэкапа": "Restore from backup", "Удалить заметку?": "Delete this entry?", "Название": "Title", "Текст": "Text", "Теги через пробел": "Tags separated by spaces", "Сохранить": "Save", "Отмена": "Cancel", "Файл бэкапа повреждён": "The backup file is damaged", "Файл базы повреждён": "The database file is damaged", "Заменить ВСЮ базу содержимым бэкапа?": "Replace the WHOLE database with this backup?", "Восстановлено. Войдите с паролем бэкапа.": "Restored. Sign in with the backup password.", "Введите Client ID в настройках": "Enter the Client ID in settings", "Модуль Google не загрузился. Проверьте интернет и откройте приложение заново.": "Google did not load. Check the internet and reopen the app.", "Google не ответил за 2 минуты": "Google did not respond in 2 minutes", "Закрыть": "Close", "Синхронизация": "Sync", "Вход в Google…": "Signing in to Google…", "Поиск базы на диске…": "Looking for the database on Drive…", "Скачивание…": "Downloading…", "Объединение…": "Merging…", "Отправка…": "Uploading…", "Выйти из Google": "Sign out of Google", "Синхронизация не завершена.": "Sync was not completed.", "Пароль облачной базы": "Cloud database password", "База на диске зашифрована другим ключом. Введите её пароль: он станет паролем и на этом устройстве.": "The database on Drive uses a different key. Enter its password: it will also become the password on this device.", "Продолжить": "Continue", "отменено": "cancelled", "Облачная база повреждена": "The cloud database is damaged", "В базе не хватает вложения": "An attachment is missing", "Есть несинхронизированные изменения.": "There are unsynced changes.", "Синхронизировать и закрыть": "Sync and lock", "Закрыть без синхронизации": "Lock without syncing", "Текущий пароль": "Current password", "Новый пароль": "New password", "Повторите новый": "Repeat new password", "Назад": "Back", "Смена пароля": "Change password", "Сменить пароль": "Change password", "Пароль изменён": "Password changed", "Импорт .txt, .json или .csv (пароли)": "Import .txt, .json or .csv (passwords)", " Заменить всё (иначе добавить)": " Replace everything (otherwise add)", " Добавлять #слова в теги": " Turn #words into tags", "Выбрать файл": "Choose file", "Копии": "Copies", "Сохранить на устройство": "Save to device", "Экспорт в незашифрованный HTML": "Export to unencrypted HTML", "Файл НЕ будет зашифрован: любой сможет прочитать все пароли. Продолжить?": "The file will NOT be encrypted: anyone could read all your passwords. Continue?", "В файле нет столбца Password": "The file has no Password column", "Копировать": "Copy", "Копировать логин": "Copy login", "Копировать пароль": "Copy password", "Показать": "Show", "Скрыть": "Hide", "Изменить": "Edit", "Удалить": "Delete", "Без названия": "Untitled", "Ничего не найдено.": "Nothing found.", "Пока пусто. Нажмите «+».": "Nothing here yet. Tap “+”.", "Поиск / search": "Search", "Закрыть сейф": "Lock vault", "Настройки": "Settings", "Сайт": "Website", "Логин": "Login", "Заметка (необязательно)": "Note (optional)", "Изменить пароль": "Edit password", "Заполните сайт и пароль": "Enter a website and a password", "Теги и вложения": "Tags and attachments", "Обычная заметка или файл": "Plain note or file"};
 const L=(ru,en)=>lang==='en'?en:ru,tr=s=>L(s,EN[s]||s);
-document.documentElement.lang=lang;document.querySelector('body>small').textContent=L('версия','version')+' 1.9';
+document.documentElement.lang=lang;document.querySelector('body>small').textContent=L('версия','version')+' 2.0';
 const $=id=>document.getElementById(id),enc=new TextEncoder(),dec=new TextDecoder(),C=crypto.subtle;
 const rnd=n=>crypto.getRandomValues(new Uint8Array(n)),uid=()=>Array.from(rnd(16),b=>b.toString(16).padStart(2,'0')).join('');
 let db,key=null,raw,notes=[],timer,last=0,query='';
@@ -14,7 +14,7 @@ const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no
 function openDB(){const r=indexedDB.open('vault',1);r.onupgradeneeded=()=>['meta','notes','files'].forEach(s=>r.result.createObjectStore(s,{keyPath:'id'}));return req(r)}
 const ready=async()=>{try{db.transaction('meta')}catch{db=await openDB()}};
 const all=async s=>{await ready();return req(db.transaction(s).objectStore(s).getAll())},get=async(s,id)=>{await ready();return req(db.transaction(s).objectStore(s).get(id))};
-async function write(puts,dels=[],clear=false){await ready();if(clear||puts.some(x=>x[0]==='notes'))localStorage.dirty=Date.now();return new Promise((ok,no)=>{const t=db.transaction(['meta','notes','files'],'readwrite');t.oncomplete=ok;t.onabort=t.onerror=()=>no(t.error);
+async function write(puts,dels=[],clear=false){await ready();if(clear)delete localStorage.rev;if(clear||puts.some(x=>x[0]==='notes'))localStorage.dirty=Date.now();return new Promise((ok,no)=>{const t=db.transaction(['meta','notes','files'],'readwrite');t.oncomplete=ok;t.onabort=t.onerror=()=>no(t.error);
  if(clear)['meta','notes','files'].forEach(s=>t.objectStore(s).clear());
  puts.forEach(([s,v])=>t.objectStore(s).put(v));dels.forEach(([s,id])=>t.objectStore(s).delete(id))})}
 /* шифрование */
@@ -111,28 +111,31 @@ async function api(url,opt={}){const r=await fetch(url,{...opt,headers:{Authoriz
 async function sync(){const t=token();
  const log=el('div'),shut=el('button',{textContent:tr('Закрыть'),hidden:true,onclick:()=>{box.remove();if(key)home()}}),box=el('dialog',{oncancel:e=>e.preventDefault()},el('h3',{textContent:tr('Синхронизация')}),log,shut);
  const say=s=>log.append(el('p',{textContent:s}));document.body.append(box);box.showModal();
- try{say(tr('Вход в Google…'));await t;const mark=localStorage.dirty;
+ try{say(tr('Вход в Google…'));await t;
   say(tr('Поиск базы на диске…'));const q=encodeURIComponent(`name='${FILE}' and trashed=false`);
-  let id=(await(await api(API+'files?orderBy=modifiedTime desc&fields=files(id)&q='+q)).json()).files[0]?.id,cloud=null;
-  if(id){say(tr('Скачивание…'));const buf=await(await api(API+`files/${id}?alt=media`)).arrayBuffer();if(buf.byteLength)cloud=unpack(buf)}
-  say(tr('Объединение…'));await merge(cloud,box);await load();
-  say(tr('Отправка…'));if(!id)id=(await(await api(API+'files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:FILE})})).json()).id;
-  const blob=await pack(),start=await api(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=resumable`,{method:'PATCH'});
-  await api(start.headers.get('Location'),{method:'PUT',body:blob});
-  await write([],[['meta','prev']]);if(localStorage.dirty===mark)delete localStorage.dirty;
-  const who=(await(await api(API+'about?fields=user(emailAddress)')).json()).user.emailAddress;
-  say(L('Готово. Заметок: ','Done. Entries: ')+notes.filter(n=>!n.del).length+L('. Аккаунт: ','. Account: ')+who+L('. Время: ','. Time: ')+date(Date.now()));
+  const[found,about]=await Promise.all([api(API+'files?orderBy=modifiedTime desc&fields=files(id,md5Checksum)&q='+q).then(r=>r.json()),api(API+'about?fields=user(emailAddress)').then(r=>r.json())]);
+  let id=found.files[0]?.id;const md5=found.files[0]?.md5Checksum,same=!!md5&&localStorage.rev===id+':'+md5;
+  if(!same||localStorage.dirty){let cloud=null;
+   if(same)cloud={notes:[],files:[]};
+   else if(id){say(tr('Скачивание…'));const buf=await(await api(API+`files/${id}?alt=media`)).arrayBuffer();if(buf.byteLength)cloud=unpack(buf)}
+   say(tr('Объединение…'));const differs=await merge(cloud,box);await load();const mark=localStorage.dirty;let sum=md5;
+   if(same||differs){say(tr('Отправка…'));if(!id)id=(await(await api(API+'files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:FILE})})).json()).id;
+    const blob=await pack(),start=await api(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=resumable&fields=md5Checksum`,{method:'PATCH'});
+    sum=(await(await api(start.headers.get('Location'),{method:'PUT',body:blob})).json()).md5Checksum}
+   await write([],[['meta','prev']]);localStorage.rev=id+':'+sum;if(localStorage.dirty===mark)delete localStorage.dirty}
+  else say(L('Изменений нет.','No changes.'));
+  say(L('Готово. Заметок: ','Done. Entries: ')+notes.filter(n=>!n.del).length+L('. Аккаунт: ','. Account: ')+about.user.emailAddress+L('. Время: ','. Time: ')+date(Date.now()));
   box.append(btn(tr('Выйти из Google'),()=>{google.accounts.oauth2.revoke(auth?.token);auth=null;box.remove();home()}));
  }catch(e){say(L('Ошибка: ','Error: ')+(e.name==='TimeoutError'?L('превышено время ожидания','timed out'):e.message||L('не удалось','failed')));say(tr('Синхронизация не завершена.'))}
  shut.hidden=false}
 function askPassword(box){return new Promise((ok,no)=>{const p=field(tr('Пароль облачной базы')),f=el('div',{},el('p',{textContent:tr('База на диске зашифрована другим ключом. Введите её пароль: он станет паролем и на этом устройстве.')}),p,reveal(p),el('br'),
  el('button',{textContent:tr('Продолжить'),onclick:()=>{f.remove();ok(p.value)}}),el('button',{textContent:tr('Отмена'),onclick:()=>{f.remove();no(Error(tr('отменено')))}}));box.append(f);p.focus()})}
-async function merge(cloud,box){if(!cloud)return;
+async function merge(cloud,box){if(!cloud)return true;const cm=new Map();
  let ck=key,tk=key,meta=null;const probe=cloud.notes[0]||cloud.files[0],fits=async k=>{try{if(probe)await unseal(k,probe);return true}catch{return false}};
  if(!await fits(key)){const prev=await get('meta','prev'),old=prev&&await aes(await unseal(key,prev));
   if(old&&await fits(old))ck=old;else{const r=await openMeta(await askPassword(box),cloud.meta);ck=tk=await aes(r);meta={r,m:cloud.meta};if(!await fits(ck))throw Error(tr('Облачная база повреждена'))}}
  const map=new Map(notes.map(n=>[n.id,n]));
- for(const r of cloud.notes){const n=JSON.parse(dec.decode(await unseal(ck,r)));if(!map.has(n.id)||n.m>map.get(n.id).m)map.set(n.id,n)}
+ for(const r of cloud.notes){const n=JSON.parse(dec.decode(await unseal(ck,r)));cm.set(n.id,n.m);if(!map.has(n.id)||n.m>map.get(n.id).m)map.set(n.id,n)}
  const mine=new Map((await all('files')).map(r=>[r.id,r])),theirs=new Map(cloud.files.map(r=>[r.id,r]));
  const plain=async id=>{if(mine.has(id))return unseal(key,mine.get(id));if(theirs.has(id))return unseal(ck,theirs.get(id));throw Error(tr('В базе не хватает вложения'))};
  const groups=new Map();for(const n of map.values())if(!n.del){const s=JSON.stringify([n.t,n.x,[...n.g].sort(),n.f.map(f=>f.name+':'+f.size).sort()]);groups.set(s,[...(groups.get(s)||[]),n])}
@@ -142,7 +145,8 @@ async function merge(cloud,box){if(!cloud)return;
  for(const n of map.values()){puts.push(['notes',await sealNote(n,tk)]);for(const f of n.f){used.add(f.id);if(tk!==key||!mine.has(f.id))puts.push(['files',{id:f.id,...await seal(tk,await plain(f.id))}])}}
  const dels=[...mine.keys()].filter(i=>!used.has(i)).map(i=>['files',i]);
  if(meta){puts.push(['meta',meta.m]);dels.push(['meta','prev'])}
- await write(puts,dels);if(meta){key=tk;raw=meta.r}}
+ const differs=ck!==tk||cm.size!==map.size||[...map.values()].some(n=>cm.get(n.id)!==n.m);
+ await write(puts,dels);if(meta){key=tk;raw=meta.r}return differs}
 function closeVault(){if(window.SINGLE||!localStorage.cid||!localStorage.dirty)return lockScreen();
  show(el('p',{textContent:tr('Есть несинхронизированные изменения.')}),btn(tr('Синхронизировать и закрыть'),async()=>{await sync();const d=document.querySelector('dialog');if(d&&!localStorage.dirty){d.remove();await lockScreen()}},'main'),btn(tr('Закрыть без синхронизации'),lockScreen),btn(tr('Отмена'),home))}
 /* настройки */
